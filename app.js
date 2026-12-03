@@ -617,7 +617,7 @@
 
   async function sendPasswordReset() {
     const email = $("email")?.value.trim();
-    if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast("Renseigne d’abord une adresse e-mail valide.");
       $("email")?.focus();
       return;
