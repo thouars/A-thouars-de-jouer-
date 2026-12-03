@@ -43,6 +43,7 @@
     }
     const password = $("password");
     if (password) password.autocomplete = mode === "signup" ? "new-password" : "current-password";
+    $("forgot-password-btn")?.classList.toggle("hidden", mode !== "login");
   }
 
   function friendlyAuthError(error) {
@@ -613,6 +614,104 @@
     }
   }
 
+
+  async function sendPasswordReset() {
+    const email = $("email")?.value.trim();
+    if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      toast("Renseigne d’abord une adresse e-mail valide.");
+      $("email")?.focus();
+      return;
+    }
+
+    const button = $("forgot-password-btn");
+    if (button) { button.disabled = true; button.textContent = "Envoi en cours…"; }
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      });
+      if (error) throw error;
+      toast("Si un compte correspond à cette adresse, un e-mail de réinitialisation a été envoyé. Vérifie aussi les courriers indésirables.");
+    } catch (error) {
+      toast("Envoi impossible : " + friendlyAuthError(error));
+    } finally {
+      if (button) { button.disabled = false; button.textContent = "Mot de passe oublié ?"; }
+    }
+  }
+
+  let recoveryPanel = null;
+
+  function showPasswordRecovery() {
+    $("auth-section")?.classList.remove("hidden");
+    $("app-section")?.classList.add("hidden");
+    $("logout-btn")?.classList.add("hidden");
+    document.querySelector(".tabs")?.classList.add("hidden");
+    $("auth-form")?.classList.add("hidden");
+    recoveryPanel?.classList.remove("hidden");
+  }
+
+  function setupPasswordRecoveryUI() {
+    const panel = document.querySelector(".auth-panel");
+    const submit = $("auth-submit");
+    if (!panel || !submit) return;
+
+    const forgot = document.createElement("button");
+    forgot.type = "button";
+    forgot.id = "forgot-password-btn";
+    forgot.className = "forgot-password-link";
+    forgot.textContent = "Mot de passe oublié ?";
+    forgot.addEventListener("click", sendPasswordReset);
+    submit.insertAdjacentElement("afterend", forgot);
+
+    recoveryPanel = document.createElement("section");
+    recoveryPanel.id = "password-recovery-panel";
+    recoveryPanel.className = "password-recovery hidden";
+    recoveryPanel.innerHTML = `
+      <h3>Créer un nouveau mot de passe</h3>
+      <p class="hint">Choisis un nouveau mot de passe pour retrouver l’accès à ton compte.</p>
+      <form id="password-recovery-form">
+        <label>Nouveau mot de passe
+          <input id="new-password" type="password" minlength="8" autocomplete="new-password" required>
+        </label>
+        <label>Confirmer le mot de passe
+          <input id="confirm-new-password" type="password" minlength="8" autocomplete="new-password" required>
+        </label>
+        <button class="btn btn-primary full" id="save-new-password" type="submit">Enregistrer le nouveau mot de passe</button>
+      </form>`;
+
+    panel.appendChild(recoveryPanel);
+    $("password-recovery-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = $("new-password").value;
+      const confirmation = $("confirm-new-password").value;
+      if (password.length < 8) {
+        toast("Le mot de passe doit contenir au moins 8 caractères.");
+        return;
+      }
+      if (password !== confirmation) {
+        toast("Les deux mots de passe ne correspondent pas.");
+        return;
+      }
+
+      const button = $("save-new-password");
+      button.disabled = true;
+      button.textContent = "Enregistrement…";
+      try {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+        recoveryPanel.classList.add("hidden");
+        document.querySelector(".tabs")?.classList.remove("hidden");
+        $("auth-form")?.classList.remove("hidden");
+        toast("Mot de passe modifié. Vous êtes connecté.");
+        await refreshAuth();
+      } catch (error) {
+        toast("Modification impossible : " + friendlyAuthError(error));
+      } finally {
+        button.disabled = false;
+        button.textContent = "Enregistrer le nouveau mot de passe";
+      }
+    });
+  }
+
   function start() {
     // Le bouton œil fonctionne indépendamment de Supabase.
     const passwordToggle = $("password-toggle");
@@ -648,6 +747,7 @@
     try {
       client = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY);
       setupPasskeyUI();
+      setupPasswordRecoveryUI();
     } catch (error) {
       console.error("Initialisation Supabase impossible :", error);
       toast("Impossible d'initialiser la connexion : " + error.message);
@@ -679,7 +779,11 @@
     $("refresh-btn")?.addEventListener("click", loadSessions);
     if ($("session-date")) $("session-date").min = new Date().toISOString().slice(0, 10);
 
-    client.auth.onAuthStateChange(() => {
+    client.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        showPasswordRecovery();
+        return;
+      }
       setTimeout(() => refreshAuth(), 0);
     });
 
