@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
   <script defer src="config.js"></script>
-  <script defer src="app.js?v=5"></script>
+  <script defer src="app.js?v=6"></script>
 </head>
 <body>
   <header class="topbar">
@@ -54,6 +54,7 @@
           <form id="session-form">
             <label>Nom du jeu<input id="game-name" placeholder="Ex. : Skyjo, Catan, Uno..." maxlength="100" required></label>
             <div class="two-cols"><label>Date<input id="session-date" type="date" required></label><label>Nombre maximum de joueurs<input id="max-players" type="number" min="1" max="100" value="4" required></label></div>
+            <label>Durée éventuelle <span class="optional">(facultatif, en minutes)</span><input id="duration-minutes" type="number" min="15" max="600" step="15" placeholder="Ex. : 90 pour 1 h 30"></label>
             <label>Description <span class="optional">(facultatif)</span><textarea id="description" rows="3" maxlength="600" placeholder="Quelques détails sur la partie..."></textarea></label>
             <button class="btn btn-primary full" type="submit">Créer la partie <span>🎲</span></button>
           </form>

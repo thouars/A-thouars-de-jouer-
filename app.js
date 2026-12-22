@@ -27,6 +27,15 @@
     weekday: "long", day: "numeric", month: "long", year: "numeric"
   });
 
+  const durationText = (minutes) => {
+    const total = Number(minutes);
+    if (!Number.isInteger(total) || total <= 0) return "";
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    if (!hours) return total + " min";
+    return hours + " h" + (rest ? " " + String(rest).padStart(2, "0") : "");
+  };
+
   function setMode(mode) {
     authMode = mode;
     document.querySelectorAll("[data-auth-tab]").forEach(b =>
@@ -265,16 +274,23 @@
     const game_name = $("game-name").value.trim();
     const session_date = $("session-date").value;
     const max_players = Number($("max-players").value);
+    const durationValue = $("duration-minutes")?.value.trim() || "";
+    const duration_minutes = durationValue ? Number(durationValue) : null;
     const description = $("description").value.trim() || null;
 
     if (!session_date || session_date < new Date().toISOString().slice(0, 10)) {
       toast("Choisis une date à partir d'aujourd'hui.");
       return;
     }
+    if (duration_minutes !== null &&
+        (!Number.isInteger(duration_minutes) || duration_minutes < 15 || duration_minutes > 600)) {
+      toast("La durée doit être entre 15 minutes et 10 heures, ou laissée vide.");
+      return;
+    }
 
     try {
       const { data: session, error } = await client.from("sessions")
-        .insert({ creator_id: currentUser.id, game_name, session_date, max_players, description })
+        .insert({ creator_id: currentUser.id, game_name, session_date, max_players, duration_minutes, description })
         .select().single();
 
       if (error) throw error;
@@ -344,7 +360,7 @@
 
         const remaining = Math.max(0, Number(s.max_players) - rs.length);
         const remainingLabel = remaining === 1 ? "place restante" : "places restantes";
-        return `<article class="session-card"><h3>🎲 ${escapeHtml(s.game_name)}</h3><div class="session-meta"><span class="pill">📅 ${escapeHtml(dateText(s.session_date))}</span><span class="pill">👥 ${rs.length}/${escapeHtml(s.max_players)} joueurs</span><span class="pill">🪑 ${remaining} ${remainingLabel}</span></div>${s.description ? `<p class="session-desc">${escapeHtml(s.description)}</p>` : ""}<div class="participants">Participants : ${names || "Pas encore de joueur"}</div><div class="card-actions">${action}${manage}</div></article>`;
+        return `<article class="session-card"><h3>🎲 ${escapeHtml(s.game_name)}</h3><div class="session-meta"><span class="pill">📅 ${escapeHtml(dateText(s.session_date))}</span><span class="pill">👥 ${rs.length}/${escapeHtml(s.max_players)} joueurs</span><span class="pill">🪑 ${remaining} ${remainingLabel}</span>${s.duration_minutes ? `<span class="pill">⏱️ ${escapeHtml(durationText(s.duration_minutes))}</span>` : ""}</div>${s.description ? `<p class="session-desc">${escapeHtml(s.description)}</p>` : ""}<div class="participants">Participants : ${names || "Pas encore de joueur"}</div><div class="card-actions">${action}${manage}</div></article>`;
       }).join("");
 
       box.querySelectorAll("[data-join]").forEach(b => b.onclick = () => register(b.dataset.join));
@@ -393,7 +409,7 @@
       box.innerHTML = sessions.map(s => {
         const rs = (regs || []).filter(r => r.session_id === s.id);
         const names = rs.map(r => escapeHtml(pmap[r.user_id] || "Membre")).join(", ");
-        return `<article class="session-card"><h3>🎲 ${escapeHtml(s.game_name)}</h3><div class="session-meta"><span class="pill">📅 ${escapeHtml(dateText(s.session_date))}</span><span class="pill">👥 ${rs.length}/${escapeHtml(s.max_players)} joueurs</span></div>${s.description ? `<p class="session-desc">${escapeHtml(s.description)}</p>` : ""}<div class="participants">Participants : ${names || "Aucun participant enregistré"}</div></article>`;
+        return `<article class="session-card"><h3>🎲 ${escapeHtml(s.game_name)}</h3><div class="session-meta"><span class="pill">📅 ${escapeHtml(dateText(s.session_date))}</span><span class="pill">👥 ${rs.length}/${escapeHtml(s.max_players)} joueurs</span>${s.duration_minutes ? `<span class="pill">⏱️ ${escapeHtml(durationText(s.duration_minutes))}</span>` : ""}</div>${s.description ? `<p class="session-desc">${escapeHtml(s.description)}</p>` : ""}<div class="participants">Participants : ${names || "Aucun participant enregistré"}</div></article>`;
       }).join("");
     } catch (error) {
       console.error("Erreur de chargement de l’historique :", error);
@@ -444,18 +460,24 @@
     if (date === null) return;
     const max = prompt("Nombre maximum de joueurs :", s.max_players);
     if (max === null) return;
+    const duration = prompt("Durée éventuelle en minutes (vide si non précisée) :", s.duration_minutes || "");
+    if (duration === null) return;
     const desc = prompt("Description (facultative) :", s.description || "");
     if (desc === null) return;
 
     const maxPlayers = Number(max);
-    if (!game.trim() || !date || !Number.isInteger(maxPlayers) || maxPlayers < 1 || maxPlayers > 100) {
-      toast("Vérifie le nom, la date et le nombre de joueurs.");
+    const durationMinutes = duration.trim() ? Number(duration) : null;
+    if (!game.trim() || !date || !Number.isInteger(maxPlayers) || maxPlayers < 1 || maxPlayers > 100 ||
+        (durationMinutes !== null &&
+          (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 600))) {
+      toast("Vérifie le nom, la date, le nombre de joueurs et la durée (15 minutes à 10 heures, ou vide).");
       return;
     }
 
     try {
       const { error } = await client.from("sessions").update({
-        game_name: game.trim(), session_date: date, max_players: maxPlayers, description: desc.trim() || null
+        game_name: game.trim(), session_date: date, max_players: maxPlayers,
+        duration_minutes: durationMinutes, description: desc.trim() || null
       }).eq("id", s.id);
       if (error) throw error;
       toast("Partie modifiée.");
